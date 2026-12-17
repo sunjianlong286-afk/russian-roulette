@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RUSSIAN ROULETTE 3D - 運命の決断</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --red: #dc2626;
+    --red-glow: #ef4444;
+    --gold: #d97706;
+    --gold-light: #fbbf24;
+    --bg-panel: rgba(10, 12, 16, 0.82);
+    --border: rgba(255, 255, 255, 0.14);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body, html {
+    margin: 0; padding: 0;
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #030407;
+    color: var(--text);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  }
+
+  #webgl-container {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+  }
+
+  /* 緊張感ビネット */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background: radial-gradient(circle at center, transparent 45%, rgba(0,0,0,0.85) 100%);
+    transition: box-shadow 0.3s;
+  }
+  #vignette.danger-1 { animation: pulse1 1.1s infinite; }
+  #vignette.danger-2 { animation: pulse2 0.7s infinite; }
+  #vignette.danger-3 { animation: pulse3 0.4s infinite; }
+  @keyframes pulse1 { 0%,100%{box-shadow:inset 0 0 60px rgba(220,38,38,0.1)} 50%{box-shadow:inset 0 0 120px rgba(220,38,38,0.35)} }
+  @keyframes pulse2 { 0%,100%{box-shadow:inset 0 0 80px rgba(220,38,38,0.25)} 50%{box-shadow:inset 0 0 160px rgba(220,38,38,0.6)} }
+  @keyframes pulse3 { 0%,100%{box-shadow:inset 0 0 100px rgba(220,38,38,0.45)} 50%{box-shadow:inset 0 0 220px rgba(220,38,38,0.9)} }
+
+  /* フラッシュ（発砲時） */
+  #flashScreen {
+    position: fixed;
+    inset: 0;
+    background: #fff7ed;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  /* UIレイヤー */
+  .hud {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 18px;
+  }
+  .hud > * { pointer-events: auto; }
+
+  /* 上部バー */
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    pointer-events: none;
+  }
+  .top-bar > * { pointer-events: auto; }
+
+  .title-box {
+    background: var(--bg-panel);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    padding: 10px 16px;
+    border-radius: 10px;
+  }
+  .title-box h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    letter-spacing: 0.14em;
+    color: var(--gold-light);
+    font-weight: 800;
+  }
+  .title-box p {
+    margin: 2px 0 0;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .top-btns { display: flex; gap: 8px; }
+  .icon-btn {
+    background: var(--bg-panel);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 14px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .icon-btn:hover { border-color: var(--gold-light); color: var(--gold-light); }
+
+  /* 左：設定パネル（折りたたみ可） */
+  .side-panel {
+    position: fixed;
+    top: 84px;
+    left: 18px;
+    bottom: 18px;
+    width: 320px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s;
+  }
+  .side-panel.hidden {
+    transform: translateX(-360px);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .sec-label {
+    font-size: 0.72rem;
+    color: var(--gold-light);
+    letter-spacing: 0.1em;
+    margin: 12px 0 6px;
+    font-weight: bold;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sec-label:first-child { margin-top: 0; }
+
+  .seg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seg-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+  .seg-btn {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 7px 6px;
+    border-radius: 7px;
+    font-size: 0.76rem;
+    font-weight: bold;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+  }
+  .seg-btn.active {
+    background: rgba(220, 38, 38, 0.28);
+    border-color: var(--red-glow);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(220,38,38,0.3);
+  }
+
+  .add-row { display: flex; gap: 6px; margin-bottom: 8px; }
+  input[type="text"] {
+    flex: 1;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    color: #fff;
+    font-size: 0.88rem;
+    outline: none;
+    user-select: text;
+  }
+  input[type="text"]:focus { border-color: var(--gold-light); }
+
+  .btn-small {
+    background: rgba(255,255,255,0.12);
+    border: none;
+    color: #fff;
+    padding: 7px 11px;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .btn-small:hover { background: rgba(255,255,255,0.22); }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .chip {
+    background: rgba(251, 191, 36, 0.1);
+    border: 1px solid rgba(251, 191, 36, 0.3);
+    color: var(--gold-light);
+    font-size: 0.7rem;
+    padding: 3px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .member-list {
+    list-style: none;
+    padding: 0; margin: 0 0 10px;
+    flex: 1;
+    min-height: 110px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .member-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0,0,0,0.45);
+    border: 1px solid rgba(255,255,255,0.07);
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 0.85rem;
+  }
+  .member-item.current { border-color: var(--gold-light); background: rgba(251,191,36,0.14); }
+  .member-item.dead { opacity: 0.35; text-decoration: line-through; }
+  .member-item .del {
+    background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem;
+  }
+  .member-item .del:hover { color: var(--red-glow); }
+
+  .btn-main-start {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #b91c1c, #7f1d1d);
+    border: 1px solid #ef4444;
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(185,28,28,0.45);
+  }
+  .btn-main-start:hover { filter: brightness(1.15); }
+
+  /* 中央・下部バトルHUD */
+  .center-status {
+    position: fixed;
+    top: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 12;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .turn-tag {
+    font-size: 0.78rem;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .turn-player {
+    font-size: clamp(1.6rem, 4vw, 2.5rem);
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 0 25px rgba(0,0,0,0.9), 0 0 18px rgba(251,191,36,0.4);
+    margin: 2px 0;
+  }
+  .prob-pill {
+    display: inline-block;
+    background: rgba(127, 29, 29, 0.75);
+    border: 1px solid rgba(239, 68, 68, 0.6);
+    padding: 4px 14px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: bold;
+    color: #fecaca;
+    letter-spacing: 0.05em;
+  }
+
+  .bottom-controls {
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    z-index: 15;
+    pointer-events: none;
+  }
+  .bottom-controls > * { pointer-events: auto; }
+
+  .log-msg {
+    min-height: 30px;
+    font-size: 1.2rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-shadow: 0 2px 12px #000;
+    text-align: center;
+  }
+  .log-safe { color: #34d399; }
+  .log-boom { color: #f87171; font-size: 1.5rem; }
+
+  .trigger-row { display: flex; gap: 12px; align-items: center; }
+
+  .btn-trigger {
+    padding: 16px 42px;
+    font-size: 1.15rem;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    color: #fff;
+    background: linear-gradient(180deg, #dc2626 0%, #7f1d1d 100%);
+    border: 2px solid #fca5a5;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 0 30px rgba(220, 38, 38, 0.55), inset 0 2px 4px rgba(255,255,255,0.3);
+    transition: transform 0.1s, box-shadow 0.2s;
+  }
+  .btn-trigger:hover:not(:disabled) {
+    transform: scale(1.04);
+    box-shadow: 0 0 45px rgba(239, 68, 68, 0.85);
+  }
+  .btn-trigger:active:not(:disabled) { transform: scale(0.95); }
+  .btn-trigger:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .btn-spin {
+    padding: 13px 20px;
+    font-size: 0.85rem;
+    font-weight: bold;
+    color: var(--gold-light);
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .btn-spin:hover:not(:disabled) { background: rgba(251, 191, 36, 0.18); }
+  .btn-spin:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* 生存者バー（下部右など） */
+  .roster-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    max-width: 720px;
+  }
+  .roster-pill {
+    font-size: 0.75rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(10,12,16,0.75);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .roster-pill.active {
+    border-color: var(--gold-light);
+    color: var(--gold-light);
+    font-weight: bold;
+    box-shadow: 0 0 10px rgba(251,191,36,0.3);
+  }
+  .roster-pill.dead {
+    opacity: 0.35;
+    text-decoration: line-through;
+    border-color: rgba(220,38,38,0.4);
+  }
+
+  /* 最終結果オーバーレイ */
+  #resultModal {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(0,0,0,0.72);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  #resultModal.show { display: flex; }
+  .result-card {
+    background: linear-gradient(145deg, #111827, #030712);
+    border: 2px solid var(--gold-light);
+    border-radius: 18px;
+    padding: 32px 40px;
+    text-align: center;
+    max-width: 460px;
+    width: 100%;
+    box-shadow: 0 0 60px rgba(251,191,36,0.25);
+    animation: pop 0.35s ease;
+  }
+  @keyframes pop { from{transform:scale(0.85);opacity:0} to{transform:scale(1);opacity:1} }
+  .result-sub { font-size: 0.9rem; color: var(--muted); letter-spacing: 0.12em; }
+  .result-name {
+    font-size: 2.3rem;
+    font-weight: 900;
+    color: var(--gold-light);
+    margin: 12px 0 22px;
+    text-shadow: 0 0 25px rgba(251,191,36,0.5);
+  }
+</style>
+</head>
+<body>
+
+<div id="webgl-container"></div>
+<div id="vignette"></div>
+<div id="flashScreen"></div>
+
+<div class="hud">
+  <div class="top-bar">
+    <div class="title-box">
+      <h1>RUSSIAN ROULETTE 3D</h1>
+      <p>スペースキーで引き金を引く ／ マウスで視点が少し動きます</p>
+    </div>
+    <div class="top-btns">
+      <button class="icon-btn" id="togglePanelBtn" onclick="togglePanel()">⚙️ メンバー・設定</button>
+      <button class="icon-btn" id="muteBtn" onclick="toggleMute()">🔊 音ON</button>
+    </div>
+  </div>
+
+  <div class="center-status" id="centerStatus">
+    <div class="turn-tag">左のパネルでメンバーを決めてスタート</div>
+    <div class="turn-player">STANDBY</div>
+  </div>
+
+  <div class="bottom-controls">
+    <div class="log-msg" id="logMsg"></div>
+    <div class="trigger-row" id="triggerRow" style="display:none;">
+      <button class="btn-spin" id="spinBtn" onclick="manualSpin()" title="シリンダーを回し直す">🔄 スピン</button>
+      <button class="btn-trigger" id="pullBtn" onclick="pullTrigger()">引き金を引く</button>
+    </div>
+    <div class="roster-strip" id="rosterStrip"></div>
+  </div>
+</div>
+
+<!-- 設定パネル -->
+<div class="side-panel" id="sidePanel">
+  <div class="sec-label">1. ルール</div>
+  <div class="seg-grid">
+    <button class="seg-btn active" data-mode="survive" onclick="setMode('survive')">🏆 生き残り勝ち<br><small>意見の採用に</small></button>
+    <button class="seg-btn" data-mode="out" onclick="setMode('out')">💀 一発アウト<br><small>当番・罰ゲーム</small></button>
+  </div>
+
+  <div class="sec-label">2. 弾倉の数（穴の数）</div>
+  <div class="seg-grid three">
+    <button class="seg-btn" data-ch="4" onclick="setChambers('4')">4発(激怖)</button>
+    <button class="seg-btn active" data-ch="6" onclick="setChambers('6')">6発(標準)</button>
+    <button class="seg-btn" data-ch="match" onclick="setChambers('match')">人数と同じ</button>
+  </div>
+
+  <div class="sec-label">3. 実弾（ハズレ）の数</div>
+  <div class="seg-grid three">
+    <button class="seg-btn active" data-bullets="1" onclick="setBullets(1)">1発</button>
+    <button class="seg-btn" data-bullets="2" onclick="setBullets(2)">2発</button>
+    <button class="seg-btn" data-bullets="3" onclick="setBullets(3)">3発(地獄)</button>
+  </div>
+
+  <div class="sec-label">
+    <span>4. メンバー / 意見（何人でもOK）</span>
+    <button class="btn-small" onclick="savePreset()">💾 保存</button>
+  </div>
+  <div class="presets" id="presetBox"></div>
+
+  <div class="add-row">
+    <input type="text" id="nameInput" placeholder="名前や意見を入力 (Enter)" onkeydown="if(event.key==='Enter') addMember()">
+    <button class="btn-small" style="background:var(--gold-light);color:#000;" onclick="addMember()">追加</button>
+  </div>
+
+  <ul class="member-list" id="memberList"></ul>
+
+  <button class="btn-main-start" id="startBtn" onclick="startGame()">▶ ゲーム開始</button>
+</div>
+
+<!-- 結果モーダル -->
+<div id="resultModal">
+  <div class="result-card">
+    <div class="result-sub" id="resSub">RESULT</div>
+    <div class="result-name" id="resName">---</div>
+    <button class="btn-main-start" onclick="closeResultAndReset()">もう一度対決する</button>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// 1. リアル音響エンジン (Web Audio API)
+// ==========================================
+let audioCtx = null;
+let isMuted = false;
+let heartbeatTimer = null;
+
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function toggleMute() {
+  isMuted = !isMuted;
+  document.getElementById('muteBtn').textContent = isMuted ? '🔇 音OFF' : '🔊 音ON';
+  if (isMuted) stopHeartbeat();
+}
+
+function playHeartBeat(intensity = 0.3) {
+  if (isMuted || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  // ド・クン (2連鼓動)
+  [0, 0.16].forEach((offset, idx) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    const startF = idx === 0 ? 68 : 58;
+    osc.frequency.setValueAtTime(startF, now + offset);
+    osc.frequency.exponentialRampToValueAtTime(26, now + offset + 0.14);
+    const vol = (idx === 0 ? 0.38 : 0.28) * intensity;
+    gain.gain.setValueAtTime(0.001, now + offset);
+    gain.gain.linearRampToValueAtTime(vol, now + offset + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now + offset); osc.stop(now + offset + 0.16);
+  });
+}
+
+function startHeartbeat(prob) {
+  stopHeartbeat();
+  if (!playing || isMuted) return;
+  // prob (0~1) に応じて心拍間隔を速くする (1050ms -> 380ms)
+  const interval = Math.max(380, 1100 - prob * 750);
+  const intensity = Math.min(1.0, 0.35 + prob * 0.8);
+  playHeartBeat(intensity);
+  heartbeatTimer = setTimeout(() => startHeartbeat(getDangerProb()), interval);
+}
+function stopHeartbeat() {
+  if (heartbeatTimer) { clearTimeout(heartbeatTimer); heartbeatTimer = null; }
+}
+
+function playSFX(type) {
+  if (isMuted) return;
+  initAudio();
+  const now = audioCtx.currentTime;
+
+  if (type === 'spinTick') {
+    // 金属ラチェット音
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1400 + Math.random()*300, now);
+    osc.frequency.exponentialRampToValueAtTime(300, now + 0.022);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.03);
+  }
+  else if (type === 'cock') {
+    // ハンマーを引く「チャキッ」
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1900, now);
+    osc.frequency.exponentialRampToValueAtTime(650, now + 0.05);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.065);
+  }
+  else if (type === 'dry') {
+    // 空撃ち「カチッ！」
+    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.06, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i=0; i<d.length; i++) d[i] = (Math.random()*2-1) * Math.exp(-i/250);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass'; filter.frequency.value = 2600; filter.Q.value = 2;
+    const gain = audioCtx.createGain(); gain.gain.value = 0.7;
+    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.start(now);
+  }
+  else if (type === 'bang') {
+    // 重厚な銃声・爆発音
+    const len = audioCtx.sampleRate * 1.1;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i=0; i<len; i++) {
+      d[i] = (Math.random()*2-1) * Math.exp(-i / (audioCtx.sampleRate * 0.22));
+    }
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(3200, now);
+    filter.frequency.exponentialRampToValueAtTime(90, now + 0.9);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(1.0, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 1.05);
+    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.start(now);
+
+    // サブベース衝撃
+    const sub = audioCtx.createOscillator();
+    const sg = audioCtx.createGain();
+    sub.frequency.setValueAtTime(130, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.35);
+    sg.gain.setValueAtTime(0.8, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    sub.connect(sg); sg.connect(audioCtx.destination);
+    sub.start(now); sub.stop(now + 0.42);
+  }
+}
+
+// ==========================================
+// 2. Three.js 3Dシーン構築
+// ==========================================
+let scene, camera, renderer;
+let gunGroup, cylinderGroup, hammerPivot;
+let muzzleLight, dangerLight;
+let chamberMeshes = [];
+let particles = [];
+
+let targetCamPos = new THREE.Vector3(0, 3.2, 5.4);
+let targetLookAt = new THREE.Vector3(0, 0.75, 0);
+let currentLookAt = new THREE.Vector3(0, 0.75, 0);
+let mouseX = 0, mouseY = 0;
+let shakeIntensity = 0;
+
+let targetCylAngle = 0;
+let currentCylAngle = 0;
+let isSpinning3D = false;
+let spinVelocity = 0;
+let targetHammerAngle = 0;
+let currentHammerAngle = 0;
+
+function createWoodTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1a110b';
+  ctx.fillRect(0,0,512,512);
+  for(let i=0;i<220;i++){
+    ctx.fillStyle = `rgba(${25+Math.random()*25}, ${14+Math.random()*15}, ${8+Math.random()*10}, 0.35)`;
+    ctx.fillRect(0, Math.random()*512, 512, 1+Math.random()*4);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+function init3D() {
+  if (typeof THREE === 'undefined') {
+    alert('3Dライブラリの読み込みに失敗しました。インターネット接続を確認して再読み込みしてください。');
+    return;
+  }
+  const container = document.getElementById('webgl-container');
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x030407);
+  scene.fog = new THREE.FogExp2(0x030407, 0.085);
+
+  camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.copy(targetCamPos);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  container.appendChild(renderer.domElement);
+
+  // ライティング（暗い部屋のスポットライト）
+  const ambient = new THREE.AmbientLight(0x1e293b, 0.65);
+  scene.add(ambient);
+
+  const spot = new THREE.SpotLight(0xfff1d6, 3.8, 25, Math.PI / 5.5, 0.55, 1.2);
+  spot.position.set(1.5, 7.5, 2.5);
+  spot.castShadow = true;
+  spot.shadow.mapSize.width = 2048;
+  spot.shadow.mapSize.height = 2048;
+  spot.shadow.bias = -0.0005;
+  scene.add(spot);
+
+  const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.9);
+  rimLight.position.set(-4, 3, -4);
+  scene.add(rimLight);
+
+  dangerLight = new THREE.PointLight(0xdc2626, 0, 12);
+  dangerLight.position.set(-2.5, 2.5, 1.5);
+  scene.add(dangerLight);
+
+  muzzleLight = new THREE.PointLight(0xffedd5, 0, 18);
+  muzzleLight.position.set(0, 1.4, -2.5);
+  scene.add(muzzleLight);
+
+  // テーブル
+  const tableGeo = new THREE.PlaneGeometry(30, 30);
+  const tableMat = new THREE.MeshStandardMaterial({
+    map: createWoodTexture(),
+    roughness: 0.68,
+    metalness: 0.1
+  });
+  const table = new THREE.Mesh(tableGeo, tableMat);
+  table.rotation.x = -Math.PI / 2;
+  table.receiveShadow = true;
+  scene.add(table);
+
+  // 銃置き台座（重厚な黒スレート台）
+  const standMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 3.4), standMat);
+  stand.position.set(0, 0.07, -0.2);
+  stand.receiveShadow = true;
+  stand.castShadow = true;
+  scene.add(stand);
+
+  gunGroup = new THREE.Group();
+  gunGroup.position.set(0, 0.95, 0);
+  scene.add(gunGroup);
+
+  buildRevolver(6);
+
+  window.addEventListener('resize', onResize);
+  window.addEventListener('mousemove', (e) => {
+    mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+    mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
+
+  animate3D();
+}
+
+function buildRevolver(count) {
+  while (gunGroup.children.length > 0) gunGroup.remove(gunGroup.children[0]);
+  chamberMeshes = [];
+
+  const gunMetal = new THREE.MeshStandardMaterial({ color: 0x262a33, metalness: 0.88, roughness: 0.26 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x111318, metalness: 0.8, roughness: 0.4 });
+  const woodGripMat = new THREE.MeshStandardMaterial({ color: 0x3b1f12, metalness: 0.1, roughness: 0.65 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.92, roughness: 0.2 });
+
+  // シリンダーサイズ（人数が多くなったら少し太くする）
+  const cylRadius = count <= 6 ? 0.58 : Math.min(0.88, 0.58 + (count - 6) * 0.055);
+  const cylLen = 1.15;
+  const ringDist = cylRadius * 0.63;
+  const holeRadius = Math.min(0.15, (Math.PI * ringDist / count) * 0.72);
+
+  // 1. 回転シリンダーグループ
+  cylinderGroup = new THREE.Group();
+  cylinderGroup.position.set(0, 0, 0);
+  gunGroup.add(cylinderGroup);
+
+  const cylBody = new THREE.Mesh(new THREE.CylinderGeometry(cylRadius, cylRadius, cylLen, 36), gunMetal);
+  cylBody.rotation.x = Math.PI / 2;
+  cylBody.castShadow = true;
+  cylBody.receiveShadow = true;
+  cylinderGroup.add(cylBody);
+
+  // 中央エジェクターロッド軸
+  const axisPin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, cylLen + 0.3, 16), darkMetal);
+  axisPin.rotation.x = Math.PI / 2;
+  cylinderGroup.add(axisPin);
+
+  // シリンダーの穴＆真鍮の薬莢リアビュー
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const x = Math.sin(angle) * ringDist;
+    const y = Math.cos(angle) * ringDist;
+
+    // 外周のフルート（溝）装飾
+    const flute = new THREE.Mesh(
+      new THREE.CylinderGeometry(holeRadius * 0.7, holeRadius * 0.7, cylLen * 0.85, 12),
+      darkMetal
+    );
+    flute.rotation.x = Math.PI / 2;
+    const fAngle = ((i + 0.5) / count) * Math.PI * 2;
+    flute.position.set(Math.sin(fAngle) * (cylRadius * 0.98), Math.cos(fAngle) * (cylRadius * 0.98), 0);
+    cylinderGroup.add(flute);
+
+    // 薬莢の真鍮リム（後ろから見える部分）
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(holeRadius, holeRadius, 0.06, 20), brassMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(x, y, cylLen / 2 + 0.01);
+    cylinderGroup.add(rim);
+
+    // 雷管（プライマー）：撃つと色が変わる！
+    const primerMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, metalness: 0.9, roughness: 0.25 });
+    const primer = new THREE.Mesh(new THREE.CylinderGeometry(holeRadius * 0.42, holeRadius * 0.42, 0.08, 16), primerMat);
+    primer.rotation.x = Math.PI / 2;
+    primer.position.set(x, y, cylLen / 2 + 0.015);
+    cylinderGroup.add(primer);
+
+    // 前方の穴（ダーク）
+    const frontHole = new THREE.Mesh(new THREE.CylinderGeometry(holeRadius * 0.85, holeRadius * 0.85, 0.05, 16), darkMetal);
+    frontHole.rotation.x = Math.PI / 2;
+    frontHole.position.set(x, y, -cylLen / 2 - 0.01);
+    cylinderGroup.add(frontHole);
+
+    chamberMeshes.push({ primer, primerMat, rim });
+  }
+
+  // 2. フレーム（シリンダーを囲む重厚な枠）
+  const frameGroup = new THREE.Group();
+  gunGroup.add(frameGroup);
+
+  // トップストラップ
+  const topStrap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, cylLen + 0.55), gunMetal);
+  topStrap.position.set(0, cylRadius + 0.11, -0.05);
+  topStrap.castShadow = true;
+  frameGroup.add(topStrap);
+
+  // ボトムフレーム
+  const botFrame = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, cylLen + 0.45), gunMetal);
+  botFrame.position.set(0, -cylRadius - 0.14, -0.02);
+  botFrame.castShadow = true;
+  frameGroup.add(botFrame);
+
+  // リアシールド（ブリーチ）
+  const rearShield = new THREE.Mesh(new THREE.CylinderGeometry(cylRadius * 0.95, cylRadius * 0.95, 0.25, 28), gunMetal);
+  rearShield.rotation.x = Math.PI / 2;
+  rearShield.position.set(0, -0.04, cylLen / 2 + 0.2);
+  rearShield.castShadow = true;
+  frameGroup.add(rearShield);
+
+  // バレル（前へ伸びる銃身）
+  const barrelLen = 2.4;
+  const barrelY = ringDist; // 頂上のチャンバーと高さ合わせ！
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, barrelLen, 20), gunMetal);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, barrelY, -cylLen / 2 - barrelLen / 2 - 0.06);
+  barrel.castShadow = true;
+  frameGroup.add(barrel);
+
+  // バレル下のアンダーラグ
+  const underLug = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, barrelLen * 0.92), gunMetal);
+  underLug.position.set(0, barrelY - 0.2, -cylLen / 2 - barrelLen / 2 - 0.02);
+  underLug.castShadow = true;
+  frameGroup.add(underLug);
+
+  // フロントサイト
+  const sight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.18), darkMetal);
+  sight.position.set(0, barrelY + 0.18, -cylLen / 2 - barrelLen + 0.18);
+  frameGroup.add(sight);
+
+  // グリップ（下へ斜めに）
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, 0.56), woodGripMat);
+  grip.position.set(0, -cylRadius - 0.55, cylLen / 2 + 0.55);
+  grip.rotation.x = 0.38;
+  grip.castShadow = true;
+  frameGroup.add(grip);
+
+  // ハンマー（撃鉄：回転ピボット付き）
+  hammerPivot = new THREE.Group();
+  hammerPivot.position.set(0, barrelY - 0.18, cylLen / 2 + 0.32);
+  gunGroup.add(hammerPivot);
+
+  const hammerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.38, 0.24), darkMetal);
+  hammerMesh.position.set(0, 0.18, 0.08);
+  hammerMesh.rotation.x = 0.25;
+  hammerPivot.add(hammerMesh);
+
+  // 銃全体の向きを少し斜め（斜め後ろからシリンダーとバレルが見える映画アングル）
+  gunGroup.rotation.set(0, -0.35, 0);
+}
+
+function spawnFireParticles() {
+  const barrelTip = new THREE.Vector3(0, 1.35, -3.1);
+  barrelTip.applyAxisAngle(new THREE.Vector3(0, 1, 0), gunGroup.rotation.y);
+  barrelTip.add(gunGroup.position);
+
+  for (let i = 0; i < 45; i++) {
+    const isSpark = i < 28;
+    const mat = new THREE.MeshBasicMaterial({
+      color: isSpark ? (Math.random() > 0.4 ? 0xffa500 : 0xffffff) : 0x555555,
+      transparent: true,
+      opacity: isSpark ? 1 : 0.65
+    });
+    const size = isSpark ? 0.04 + Math.random()*0.04 : 0.16 + Math.random()*0.25;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 6, 6), mat);
+    mesh.position.copy(barrelTip);
+    const speed = isSpark ? 0.15 + Math.random()*0.25 : 0.03 + Math.random()*0.06;
+    const vel = new THREE.Vector3(
+      (Math.random() - 0.5) * speed * 1.4,
+      (Math.random() - 0.2) * speed * 1.2,
+      -speed * 2.2
+    ).applyAxisAngle(new THREE.Vector3(0, 1, 0), gunGroup.rotation.y);
+
+    scene.add(mesh);
+    particles.push({ mesh, vel, life: 1.0, decay: isSpark ? 0.045 : 0.015 });
+  }
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function animate3D() {
+  requestAnimationFrame(animate3D);
+
+  // シリンダー回転処理
+  if (isSpinning3D) {
+    currentCylAngle += spinVelocity;
+    spinVelocity *= 0.965;
+    if (Math.random() < 0.35 && spinVelocity > 0.08) playSFX('spinTick');
+    if (spinVelocity < 0.015) {
+      isSpinning3D = false;
+      currentCylAngle = targetCylAngle;
+    }
+  } else {
+    // ターゲット角度への最短補間
+    const diff = targetCylAngle - currentCylAngle;
+    currentCylAngle += diff * 0.18;
+  }
+  if (cylinderGroup) cylinderGroup.rotation.z = currentCylAngle;
+
+  // ハンマー補間
+  currentHammerAngle += (targetHammerAngle - currentHammerAngle) * 0.25;
+  if (hammerPivot) hammerPivot.rotation.x = currentHammerAngle;
+
+  // マズルライト減衰
+  if (muzzleLight.intensity > 0.05) muzzleLight.intensity *= 0.78;
+  else muzzleLight.intensity = 0;
+
+  // 危険度による赤色ライトの脈打ち
+  if (playing) {
+    const prob = getDangerProb();
+    const speed = 2.5 + prob * 9;
+    const pulse = (Math.sin(performance.now() * 0.001 * speed) + 1) * 0.5;
+    dangerLight.intensity = prob > 0.18 ? pulse * (1.2 + prob * 3.5) : 0;
+  } else {
+    dangerLight.intensity *= 0.9;
+  }
+
+  // パーティクル更新
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.mesh.position.add(p.vel);
+    p.life -= p.decay;
+    p.mesh.material.opacity = Math.max(0, p.life);
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      particles.splice(i, 1);
+    }
+  }
+
+  // カメラの滑らかな追従＋マウス微揺れ＋爆発シェイク
+  const desiredX = targetCamPos.x + mouseX * 0.45;
+  const desiredY = targetCamPos.y - mouseY * 0.25;
+  const desiredZ = targetCamPos.z;
+  camera.position.x += (desiredX - camera.position.x) * 0.08;
+  camera.position.y += (desiredY - camera.position.y) * 0.08;
+  camera.position.z += (desiredZ - camera.position.z) * 0.08;
+
+  if (shakeIntensity > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * shakeIntensity;
+    camera.position.y += (Math.random() - 0.5) * shakeIntensity;
+    shakeIntensity *= 0.86;
+  }
+
+  currentLookAt.lerp(targetLookAt, 0.08);
+  camera.lookAt(currentLookAt);
+
+  renderer.render(scene, camera);
+}
+
+// ==========================================
+// 3. ゲームロジック
+// ==========================================
+let mode = 'survive';      // 'survive' | 'out'
+let chamberMode = '6';     // '4' | '6' | 'match'
+let bulletCount = 1;
+
+let members = [
+  { id: 1, name: 'お父さん', alive: true },
+  { id: 2, name: 'お母さん', alive: true },
+  { id: 3, name: '自分', alive: true },
+  { id: 4, name: 'きょうだい', alive: true }
+];
+
+let chambers = [];
+let currentChamberIdx = 0;
+let turnIdx = 0;
+let playing = false;
+let busy = false;
+
+const defaultPresets = [
+  { label: '🍽️ 晩ごはん', items: ['カレー', 'ラーメン', 'お寿司', '焼肉'] },
+  { label: '🧹 掃除当番', items: ['お父さん', 'お母さん', '自分', 'きょうだい'] },
+  { label: '📺 チャンネル権', items: ['アニメ', '映画', 'ゲーム', 'バラエティ'] }
+];
+
+function getSavedPresets() {
+  try { return JSON.parse(localStorage.getItem('rr3d_presets') || '[]'); }
+  catch { return []; }
+}
+function renderPresets() {
+  const box = document.getElementById('presetBox');
+  box.innerHTML = '';
+  [...defaultPresets, ...getSavedPresets()].forEach(p => {
+    const c = document.createElement('button');
+    c.className = 'chip';
+    c.textContent = p.label;
+    c.onclick = () => {
+      if (playing) return;
+      members = p.items.map((n, i) => ({ id: Date.now() + i, name: n, alive: true }));
+      renderMemberList();
+    };
+    box.appendChild(c);
+  });
+}
+function savePreset() {
+  if (members.length < 2) return alert('2つ以上追加してから保存してね！');
+  const label = prompt('プリセット名を入力（例：週末の予定）');
+  if (!label) return;
+  const saved = getSavedPresets();
+  saved.push({ label: '⭐ ' + label, items: members.map(m => m.name) });
+  localStorage.setItem('rr3d_presets', JSON.stringify(saved));
+  renderPresets();
+}
+
+function togglePanel() {
+  document.getElementById('sidePanel').classList.toggle('hidden');
+}
+
+function setMode(m) {
+  if (playing) return;
+  mode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+}
+function setChambers(c) {
+  if (playing) return;
+  chamberMode = c;
+  document.querySelectorAll('[data-ch]').forEach(b => b.classList.toggle('active', b.dataset.ch === c));
+  update3DChamberPreview();
+}
+function setBullets(n) {
+  if (playing) return;
+  bulletCount = n;
+  document.querySelectorAll('[data-bullets]').forEach(b => b.classList.toggle('active', Number(b.dataset.bullets) === n));
+}
+
+function addMember() {
+  if (playing) return;
+  const inp = document.getElementById('nameInput');
+  const val = inp.value.trim();
+  if (!val) return;
+  members.push({ id: Date.now() + Math.random(), name: val, alive: true });
+  inp.value = '';
+  renderMemberList();
+  update3DChamberPreview();
+}
+function removeMember(id) {
+  if (playing) return;
+  members = members.filter(m => m.id !== id);
+  renderMemberList();
+  update3DChamberPreview();
+}
+
+function update3DChamberPreview() {
+  if (!scene) return;
+  const cnt = getChamberTotal();
+  buildRevolver(cnt);
+}
+
+function getChamberTotal() {
+  if (chamberMode === '4') return 4;
+  if (chamberMode === '6') return 6;
+  return Math.max(3, members.filter(m => m.alive).length);
+}
+
+function renderMemberList() {
+  const ul = document.getElementById('memberList');
+  const strip = document.getElementById('rosterStrip');
+  ul.innerHTML = '';
+  strip.innerHTML = '';
+
+  const alive = members.filter(m => m.alive);
+  const current = playing && alive.length ? alive[turnIdx % alive.length] : null;
+
+  members.forEach(m => {
+    const li = document.createElement('li');
+    li.className = 'member-item' + (!m.alive ? ' dead' : '') + (current && current.id === m.id ? ' current' : '');
+    const sp = document.createElement('span');
+    sp.textContent = m.name;
+    li.appendChild(sp);
+    if (!playing) {
+      const del = document.createElement('button');
+      del.className = 'del'; del.textContent = '✕';
+      del.onclick = () => removeMember(m.id);
+      li.appendChild(del);
+    }
+    ul.appendChild(li);
+
+    // 下部ストリップ
+    const pill = document.createElement('div');
+    pill.className = 'roster-pill' + (!m.alive ? ' dead' : '') + (current && current.id === m.id ? ' active' : '');
+    pill.textContent = m.name;
+    strip.appendChild(pill);
+  });
+}
+
+function loadCylinder() {
+  const total = getChamberTotal();
+  const actualBullets = Math.min(bulletCount, total - 1);
+  chambers = Array.from({ length: total }, () => ({ used: false, bullet: false }));
+
+  // 実弾をランダムに装填
+  let placed = 0;
+  while (placed < actualBullets) {
+    const r = Math.floor(Math.random() * total);
+    if (!chambers[r].bullet) {
+      chambers[r].bullet = true;
+      placed++;
+    }
+  }
+  currentChamberIdx = 0;
+  buildRevolver(total);
+  triggerSpinAnim();
+}
+
+function triggerSpinAnim() {
+  spinVelocity = 0.55 + Math.random() * 0.2;
+  isSpinning3D = true;
+  targetCylAngle = 0;
+}
+
+function manualSpin() {
+  if (!playing || busy) return;
+  // 未使用の弾だけ残してシャッフルする緊張感リセット
+  const unused = chambers.filter(c => !c.used);
+  const bulletsLeft = unused.filter(c => c.bullet).length;
+  const total = chambers.length;
+  chambers.forEach(c => { c.used = false; c.bullet = false; });
+  // 未使用数に合わせて再配置
+  let placed = 0;
+  while (placed < bulletsLeft) {
+    const r = Math.floor(Math.random() * unused.length);
+    if (!chambers[r].bullet) { chambers[r].bullet = true; placed++; }
+  }
+  currentChamberIdx = 0;
+  // 見た目も未使用分にリセット
+  chamberMeshes.forEach(cm => {
+    cm.primerMat.color.setHex(0xe5e7eb);
+    cm.primer.position.z = 1.15 / 2 + 0.015;
+  });
+  triggerSpinAnim();
+  setLog('🔄 シリンダーを回し直した……', '');
+  updateTurnHUD();
+}
+
+function getDangerProb() {
+  const unused = chambers.filter(c => !c.used);
+  if (unused.length === 0) return 0;
+  const b = unused.filter(c => c.bullet).length;
+  return b / unused.length;
+}
+
+function updateDangerVignette() {
+  const vig = document.getElementById('vignette');
+  vig.className = '';
+  if (!playing) return;
+  const p = getDangerProb();
+  if (p >= 0.5) vig.classList.add('danger-3');
+  else if (p >= 0.28) vig.classList.add('danger-2');
+  else if (p > 0.16) vig.classList.add('danger-1');
+}
+
+function startGame() {
+  if (members.length < 2) return alert('2人以上（2つ以上の意見）を追加してね！');
+  initAudio();
+  members.forEach(m => m.alive = true);
+  playing = true;
+  busy = false;
+  turnIdx = Math.floor(Math.random() * members.length);
+
+  document.getElementById('sidePanel').classList.add('hidden');
+  document.getElementById('triggerRow').style.display = 'flex';
+  document.getElementById('startBtn').textContent = '🔄 リセット';
+  document.getElementById('startBtn').onclick = resetGame;
+
+  loadCylinder();
+  setLog('実弾装填完了。運命の一撃へ……', '');
+  renderMemberList();
+  updateTurnHUD();
+  updateDangerVignette();
+  startHeartbeat(getDangerProb());
+}
+
+function resetGame() {
+  playing = false;
+  busy = false;
+  stopHeartbeat();
+  members.forEach(m => m.alive = true);
+  document.getElementById('triggerRow').style.display = 'none';
+  document.getElementById('startBtn').textContent = '▶ ゲーム開始';
+  document.getElementById('startBtn').onclick = startGame;
+  document.getElementById('centerStatus').innerHTML = `
+    <div class="turn-tag">設定パネルからスタートできます</div>
+    <div class="turn-player">STANDBY</div>
+  `;
+  setLog('', '');
+  targetCamPos.set(0, 3.2, 5.4);
+  targetLookAt.set(0, 0.75, 0);
+  updateDangerVignette();
+  renderMemberList();
+  update3DChamberPreview();
+}
+
+function updateTurnHUD() {
+  if (!playing) return;
+  const alive = members.filter(m => m.alive);
+  const current = alive[turnIdx % alive.length];
+  const unused = chambers.filter(c => !c.used).length;
+  const bLeft = chambers.filter(c => !c.used && c.bullet).length;
+  const pct = Math.round((bLeft / unused) * 100);
+
+  document.getElementById('centerStatus').innerHTML = `
+    <div class="turn-tag">${mode === 'survive' ? '🏆 生き残りバトル' : '💀 一発アウト戦'} ｜ TURN</div>
+    <div class="turn-player">${escapeHtml(current.name)}</div>
+    <div class="prob-pill">残弾 ${bLeft} / ${unused}発（確率 ${pct}%）</div>
+  `;
+}
+
+function setLog(txt, cls) {
+  const el = document.getElementById('logMsg');
+  el.textContent = txt;
+  el.className = 'log-msg ' + cls;
+}
+
+function pullTrigger() {
+  if (!playing || busy || isSpinning3D) return;
+  busy = true;
+  document.getElementById('pullBtn').disabled = true;
+  document.getElementById('spinBtn').disabled = true;
+
+  // 1. ハンマーを引く＆カメラがシリンダーへズームイン！
+  playSFX('cock');
+  targetHammerAngle = -0.65;
+  targetCamPos.set(0.35, 2.05, 3.35);
+  targetLookAt.set(0, 1.05, 0.35);
+  setLog('……', '');
+
+  // 2. ランダムな焦らし（タメ時間：0.55秒〜1.35秒）
+  const suspenseMs = 550 + Math.random() * 800;
+
+  setTimeout(() => {
+    // ハンマーが落ちる！
+    targetHammerAngle = 0;
+
+    const ch = chambers[currentChamberIdx];
+    ch.used = true;
+
+    // 撃ち終わった雷管を黒く凹ませる
+    const cm = chamberMeshes[currentChamberIdx];
+    if (cm) {
+      cm.primerMat.color.setHex(0x1f2937);
+      cm.primer.position.z -= 0.03;
+    }
+
+    const alive = members.filter(m => m.alive);
+    const current = alive[turnIdx % alive.length];
+
+    if (ch.bullet) {
+      // === 発砲（アウト！） ===
+      playSFX('bang');
+      stopHeartbeat();
+      muzzleLight.intensity = 16;
+      shakeIntensity = 0.38;
+      spawnFireParticles();
+
+      // 画面フラッシュ
+      const fl = document.getElementById('flashScreen');
+      fl.style.opacity = '0.85';
+      setTimeout(() => { fl.style.transition = 'opacity 0.45s'; fl.style.opacity = '0'; }, 40);
+      setTimeout(() => { fl.style.transition = ''; }, 500);
+
+      current.alive = false;
+      renderMemberList();
+
+      if (mode === 'out') {
+        setLog(`💥 発砲！！「${current.name}」に決定！`, 'log-boom');
+        playing = false;
+        updateDangerVignette();
+        setTimeout(() => showResult('⚡ 運命の決定（OUT）', current.name), 1500);
+      } else {
+        setLog(`💥 「${current.name}」脱落！！`, 'log-boom');
+        const nextAlive = members.filter(m => m.alive);
+        if (nextAlive.length === 1) {
+          playing = false;
+          updateDangerVignette();
+          setTimeout(() => showResult('🏆 最後の生存者（採用！）', nextAlive[0].name), 1600);
+        } else {
+          // 次のラウンド：カメラ戻してリロード
+          setTimeout(() => {
+            targetCamPos.set(0, 3.2, 5.4);
+            targetLookAt.set(0, 0.75, 0);
+            loadCylinder();
+            turnIdx = turnIdx % nextAlive.length;
+            busy = false;
+            document.getElementById('pullBtn').disabled = false;
+            document.getElementById('spinBtn').disabled = false;
+            setLog('🔄 弾倉再装填。次の勝負へ……', '');
+            renderMemberList();
+            updateTurnHUD();
+            updateDangerVignette();
+            startHeartbeat(getDangerProb());
+          }, 1700);
+        }
+      }
+    } else {
+      // === 空撃ち（セーフ！） ===
+      playSFX('dry');
+      shakeIntensity = 0.04;
+      setLog('カチッ…… セーフ。', 'log-safe');
+
+      // 次のチャンバーへ1コマ回転
+      currentChamberIdx = (currentChamberIdx + 1) % chambers.length;
+      targetCylAngle = -(currentChamberIdx / chambers.length) * Math.PI * 2;
+
+      setTimeout(() => {
+        targetCamPos.set(0, 3.2, 5.4);
+        targetLookAt.set(0, 0.75, 0);
+        turnIdx = (turnIdx + 1) % alive.length;
+        busy = false;
+        document.getElementById('pullBtn').disabled = false;
+        document.getElementById('spinBtn').disabled = false;
+        renderMemberList();
+        updateTurnHUD();
+        updateDangerVignette();
+      }, 650);
+    }
+  }, suspenseMs);
+}
+
+function showResult(sub, name) {
+  document.getElementById('resSub').textContent = sub;
+  document.getElementById('resName').textContent = name;
+  document.getElementById('resultModal').classList.add('show');
+}
+function closeResultAndReset() {
+  document.getElementById('resultModal').classList.remove('show');
+  document.getElementById('sidePanel').classList.remove('hidden');
+  resetGame();
+}
+
+// スペースキーで引き金を引く
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && playing && document.activeElement.tagName !== 'INPUT') {
+    e.preventDefault();
+    pullTrigger();
+  }
+});
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+// 起動
+window.addEventListener('load', () => {
+  init3D();
+  renderPresets();
+  renderMemberList();
+});
+</script>
+</body>
+</html>
